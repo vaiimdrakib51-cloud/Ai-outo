@@ -1,0 +1,138 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function existingUidMatches() {
+      return isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    function incomingUidMatches() {
+      return isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+
+    function validString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    // 1. User Profiles (uid-isolated)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && incomingUidMatches()
+        && validString(request.resource.data.email, 3, 254)
+        && validString(request.resource.data.displayName, 1, 100);
+      allow update: if isOwner(userId)
+        && incomingUidMatches()
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if false; // Handled via Cloud Function data deletion workflow
+    }
+
+    // 2. User Settings & Automation Guardrails
+    match /user_settings/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && incomingUidMatches()
+        && request.resource.data.dailyTaskLimit is int
+        && request.resource.data.dailyTaskLimit >= 1
+        && request.resource.data.dailyTaskLimit <= 50;
+      allow delete: if false;
+    }
+
+    // 3. Connected Social/Adsterra Integrations (Tokens live ONLY on backend; client is read-only)
+    match /integrations/{integrationId} {
+      allow read: if existingUidMatches();
+      allow write: if false;
+    }
+
+    // 4. Marketing Campaigns
+    match /campaigns/{campaignId} {
+      allow read: if existingUidMatches();
+      allow create: if incomingUidMatches()
+        && validString(request.resource.data.name, 1, 120)
+        && request.resource.data.platform in ['FACEBOOK', 'PINTEREST', 'THREADS']
+        && request.resource.data.status in ['DRAFT', 'READY', 'SCHEDULED', 'PAUSED', 'COMPLETED'];
+      allow update: if existingUidMatches()
+        && incomingUidMatches()
+        && validString(request.resource.data.name, 1, 120);
+      allow delete: if existingUidMatches();
+    }
+
+    // 5. AI Generated Content
+    match /generated_content/{contentId} {
+      allow read: if existingUidMatches();
+      allow create, update: if incomingUidMatches()
+        && validString(request.resource.data.title, 1, 200)
+        && request.resource.data.language in ['ENGLISH', 'BENGALI']
+        && request.resource.data.platform in ['FACEBOOK', 'PINTEREST', 'THREADS'];
+      allow delete: if existingUidMatches();
+    }
+
+    // 6. Content Approval Queue
+    match /approvals/{approvalId} {
+      allow read: if existingUidMatches();
+      allow create: if incomingUidMatches()
+        && request.resource.data.status == 'PENDING';
+      allow update: if existingUidMatches()
+        && incomingUidMatches()
+        && request.resource.data.status in ['PENDING', 'APPROVED', 'REJECTED'];
+      allow delete: if existingUidMatches();
+    }
+
+    // 7. Automation Jobs (Execution statuses updated only by Cloud Functions)
+    match /automation_jobs/{jobId} {
+      allow read: if existingUidMatches();
+      allow create: if incomingUidMatches()
+        && request.resource.data.status in ['QUEUED', 'PAUSED']
+        && validString(request.resource.data.dedupeKey, 4, 180);
+      allow update: if existingUidMatches()
+        && incomingUidMatches()
+        && request.resource.data.status in ['PAUSED', 'CANCELLED'];
+      allow delete: if false;
+    }
+
+    // 8. Adsterra Publisher Stats (Server-verified only; blocks fabricated client earnings)
+    match /adsterra_stats/{statId} {
+      allow read: if existingUidMatches();
+      allow write: if false;
+    }
+
+    // 9. Aggregated Analytics (Server-verified only)
+    match /analytics/{analyticsId} {
+      allow read: if existingUidMatches();
+      allow write: if false;
+    }
+
+    // 10. Audit & Activity Logs (Append-only for user actions; immutable history)
+    match /activity_logs/{logId} {
+      allow read: if existingUidMatches();
+      allow create: if incomingUidMatches()
+        && validString(request.resource.data.taskName, 1, 140)
+        && request.resource.data.status in ['INFO', 'APPROVED', 'REJECTED', 'STOPPED'];
+      allow update, delete: if false;
+    }
+
+    // 11. Notifications (Created by backend; user can mark read or delete)
+    match /notifications/{notificationId} {
+      allow read: if existingUidMatches();
+      allow create: if false;
+      allow update: if existingUidMatches()
+        && incomingUidMatches()
+        && request.resource.data.read is bool;
+      allow delete: if existingUidMatches();
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
