@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Adsterra AI Automation Suite</string>
+    <string name="phase_one_title">Adsterra AI Automation Suite</string>
+    <string name="phase_one_subtitle">Phase 1 Foundation Active — Clean Architecture, Hilt, Compose &amp; Firebase Ready</string>
+</resources>
