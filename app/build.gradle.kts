@@ -10,6 +10,10 @@ plugins {
     alias(libs.plugins.firebase.crashlytics)
 }
 
+configurations.configureEach {
+    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+}
+
 android {
     namespace = "com.adsterra.automation"
     compileSdk {
