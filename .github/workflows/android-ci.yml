@@ -92,3 +92,10 @@ jobs:
           else
             gradle assembleDebug --stacktrace
           fi
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: adsterra-ai-automation-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
