@@ -22,15 +22,67 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
 
       - name: Prepare CI google-services.json if absent
         run: |
+          mkdir -p app
           if [ ! -f app/google-services.json ]; then
-            cp app/google-services.json.example app/google-services.json
+            if [ -f app/google-services.json.example ]; then
+              cp app/google-services.json.example app/google-services.json
+            else
+              echo "google-services.json.example not found; generating CI template."
+              cat << 'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "adsterra-ai-automation-ci",
+              "storage_bucket": "adsterra-ai-automation-ci.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.adsterra.automation.debug"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "CI_DUMMY_API_KEY" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              },
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:1111111111111111111111",
+                  "android_client_info": {
+                    "package_name": "com.adsterra.automation"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "CI_DUMMY_API_KEY" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+            fi
           fi
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew testDebugUnitTest --stacktrace
+          else
+            gradle testDebugUnitTest --stacktrace
+          fi
 
       - name: Assemble Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          if [ -f ./gradlew ]; then
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
